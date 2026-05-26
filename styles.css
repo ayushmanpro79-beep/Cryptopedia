@@ -978,6 +978,13 @@ header {
   background: linear-gradient(180deg, rgba(12, 17, 25, 0.9), rgba(5, 8, 11, 0.96));
 }
 
+.card-image-frame img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  display: block;
+}
+
 .profile-layout {
   display: grid;
   grid-template-columns: 0.98fr 1.02fr;
@@ -1076,6 +1083,172 @@ header {
 
 .archive-sheet .small-meta {
   color: rgba(244, 231, 201, 0.74);
+}
+
+.log-documents {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.log-document {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(240, 220, 182, 0.18);
+  background: rgba(25, 18, 12, 0.4);
+}
+
+.log-document__meta,
+.log-document__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.log-document__title {
+  margin: 12px 0;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+}
+
+.pdf-dropzone,
+.image-dropzone {
+  position: relative;
+  border: 1px dashed rgba(208, 223, 241, 0.22);
+  border-radius: 18px;
+  background: rgba(9, 12, 18, 0.72);
+  transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+}
+
+.pdf-dropzone {
+  min-height: 156px;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.pdf-dropzone.is-dragging,
+.image-dropzone.is-dragging,
+.pdf-dropzone:hover,
+.image-dropzone:hover {
+  border-color: rgba(210, 188, 136, 0.44);
+  background: rgba(26, 19, 14, 0.6);
+  transform: translateY(-1px);
+}
+
+.pdf-dropzone__plus {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(229, 205, 159, 0.26);
+  color: var(--gold-soft);
+  font-family: var(--font-serif);
+  font-size: 2rem;
+  margin-bottom: 12px;
+}
+
+.pdf-dropzone__copy,
+.image-dropzone__hint {
+  color: rgba(226, 235, 244, 0.8);
+  line-height: 1.6;
+}
+
+.image-dropzone__hint {
+  position: absolute;
+  inset: auto 12px 12px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(7, 10, 15, 0.82);
+  border: 1px solid rgba(208, 221, 236, 0.12);
+  font-size: 0.84rem;
+}
+
+.pdf-upload-list {
+  display: grid;
+  gap: 10px;
+}
+
+.pdf-upload-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(204, 219, 236, 0.12);
+  background: rgba(8, 11, 16, 0.7);
+}
+
+.pdf-log-editor {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(204, 219, 236, 0.12);
+  background: rgba(8, 11, 16, 0.72);
+}
+
+.pdf-log-editor__fields {
+  display: grid;
+  gap: 10px;
+}
+
+.pdf-log-editor__meta,
+.pdf-log-editor__actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.pdf-reader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at top, rgba(103, 131, 171, 0.14), transparent 26%),
+    rgba(3, 5, 8, 0.96);
+}
+
+.pdf-reader-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(209, 222, 238, 0.12);
+  background: rgba(7, 10, 15, 0.92);
+  backdrop-filter: blur(14px);
+}
+
+.pdf-reader-title {
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+}
+
+.pdf-reader-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pdf-reader-stage {
+  flex: 1;
+  padding: 18px;
+}
+
+.pdf-reader-frame {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(208, 221, 238, 0.12);
+  border-radius: 18px;
+  background: #111;
 }
 
 .report-card {

@@ -221,11 +221,59 @@ function resolveCreatureImage(creature) {
   return makeCreatureArt({ artKind: getCreatureArtKind(creature) });
 }
 
+function normalizeLogDocuments(documents) {
+  if (!Array.isArray(documents)) return [];
+  return documents
+    .map((doc) => ({
+      id: doc?.id || uid("pdf"),
+      name: String(doc?.name || "Archive PDF"),
+      url: String(doc?.url || ""),
+      addedAt: String(doc?.addedAt || new Date().toISOString())
+    }))
+    .filter((doc) => doc.url);
+}
+
+function normalizeLogEntries(entries) {
+  if (!Array.isArray(entries)) return [];
+  return entries
+    .map((entry) => ({
+      id: entry?.id || uid("log"),
+      heading: String(entry?.heading || "Untitled Log"),
+      description: String(entry?.description || ""),
+      pdfName: String(entry?.pdfName || entry?.name || "Archive PDF"),
+      pdfUrl: String(entry?.pdfUrl || entry?.url || ""),
+      addedAt: String(entry?.addedAt || new Date().toISOString())
+    }))
+    .filter((entry) => entry.heading || entry.pdfUrl || entry.description);
+}
+
 function migrateCreatureRecord(creature) {
   const artKind = getCreatureArtKind(creature);
   const migrated = { ...creature, artKind };
   if (typeof migrated.imageUrl === "string" && migrated.imageUrl.startsWith("data:image/svg+xml")) {
     migrated.imageUrl = "";
+  }
+  if (Array.isArray(migrated.archiveFiles)) {
+    migrated.archiveFiles = migrated.archiveFiles.map((file) =>
+      file.kind === "logs"
+        ? {
+            ...file,
+            documents: undefined,
+            entries: normalizeLogEntries(
+              Array.isArray(file.entries)
+                ? file.entries
+                : normalizeLogDocuments(file.documents).map((doc) => ({
+                    id: doc.id,
+                    heading: doc.name,
+                    description: "",
+                    pdfName: doc.name,
+                    pdfUrl: doc.url,
+                    addedAt: doc.addedAt
+                  }))
+            )
+          }
+        : file
+    );
   }
   return migrated;
 }
@@ -868,6 +916,36 @@ function creaturePreviewText(creature) {
   return creature.summary || creature.description || "";
 }
 
+function getArchiveFile(creature, kind) {
+  return creature.archiveFiles.find((file) => file.kind === kind);
+}
+
+function renderLogEntries(entries = [], creatureName = "Creature") {
+  if (!entries.length) return "";
+  return `
+    <div class="log-documents">
+      ${entries
+        .map(
+          (entry) => `
+            <article class="log-document">
+              <div class="log-document__meta">
+                <span class="badge badge--gold">PDF Log</span>
+                <span class="badge">${escapeHTML(formatDate(entry.addedAt))}</span>
+              </div>
+              <h4 class="log-document__title">${escapeHTML(entry.heading)}</h4>
+              ${entry.description ? `<p class="archive-copy">${escapeHTML(entry.description)}</p>` : ""}
+              <div class="log-document__actions">
+                ${entry.pdfUrl ? `<button class="button button--primary button--small" type="button" data-open-pdf='${escapeHTML(JSON.stringify({ name: entry.pdfName || entry.heading, url: entry.pdfUrl, creatureName }))}'>Read in Archive</button>` : ""}
+                ${entry.pdfUrl ? `<a class="button button--ghost button--small" href="${escapeHTML(entry.pdfUrl)}" target="_blank" rel="noopener noreferrer">Open PDF</a>` : `<span class="badge">No PDF attached</span>`}
+              </div>
+            </article>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 function buildFieldReports() {
   const sightings = [];
   const logs = [];
@@ -943,6 +1021,47 @@ function renderSymbol(symbolImageUrl, symbolText, className = "") {
     return `<img class="${className}" src="${escapeHTML(symbolImageUrl)}" alt="" />`;
   }
   return `<span class="${className}">${escapeHTML(symbolText || "◌")}</span>`;
+}
+
+function renderCreaturePreviewImage(creature) {
+  const src = resolveCreatureImage(creature);
+  const fallback = makeCreatureArt({ artKind: getCreatureArtKind(creature) });
+  return `<img src="${escapeHTML(src)}" alt="${escapeHTML(creature.name)}" data-creature-image data-fallback-src="${escapeHTML(fallback)}" />`;
+}
+
+function renderCreatureImageFieldPreview(creature) {
+  const src = resolveCreatureImage(creature);
+  return `
+    <div class="card-image-frame image-dropzone" style="max-width: 280px;" data-image-dropzone tabindex="0" role="button" aria-label="Upload creature image">
+      <img src="${escapeHTML(src)}" alt="${escapeHTML(creature.name || "Creature preview")}" data-creature-image data-fallback-src="${escapeHTML(makeCreatureArt({ artKind: getCreatureArtKind(creature) }))}" />
+      <div class="image-dropzone__hint">Drop image here or click to upload</div>
+    </div>
+  `;
+}
+
+function renderLogEntryEditor(entry) {
+  return `
+    <article class="pdf-log-editor" data-log-entry-id="${escapeHTML(entry.id)}">
+      <div class="pdf-log-editor__fields">
+        <label class="field">
+          <span>Log Heading</span>
+          <input type="text" value="${escapeHTML(entry.heading)}" data-log-heading="${escapeHTML(entry.id)}" placeholder="Midnight Forest Encounter" />
+        </label>
+        <label class="field">
+          <span>Reader Note</span>
+          <textarea data-log-description="${escapeHTML(entry.id)}" placeholder="Short setup or archive note for readers.">${escapeHTML(entry.description || "")}</textarea>
+        </label>
+      </div>
+      <div class="pdf-log-editor__meta">
+        <span class="badge badge--gold">${entry.pdfUrl ? "PDF Attached" : "No PDF Yet"}</span>
+        <span class="badge">${escapeHTML(entry.pdfName || "Archive PDF")}</span>
+      </div>
+      <div class="pdf-log-editor__actions">
+        <button class="button button--ghost button--small" type="button" data-attach-pdf="${escapeHTML(entry.id)}">${entry.pdfUrl ? "Replace PDF" : "Attach PDF"}</button>
+        <button class="button button--danger button--small" type="button" data-delete-log-entry="${escapeHTML(entry.id)}">Delete Log</button>
+      </div>
+    </article>
+  `;
 }
 
 function getActiveClass(path) {
@@ -1145,7 +1264,7 @@ function renderRecentItem(item) {
     return `
       <article class="creature-card">
         <div class="creature-card__media">
-          <img src="${escapeHTML(resolveCreatureImage(creature))}" alt="${escapeHTML(creature.name)}" loading="lazy" decoding="async" />
+          ${renderCreaturePreviewImage(creature).replace("<img ", '<img loading="lazy" decoding="async" ')}
         </div>
         <div class="creature-card__body">
           <div class="small-meta">
@@ -1351,7 +1470,7 @@ function renderCreatureCard(creature) {
   return `
     <article class="creature-card">
       <a class="creature-card__media" href="./creature.html?id=${encodeURIComponent(creature.slug)}">
-        <img src="${escapeHTML(resolveCreatureImage(creature))}" alt="${escapeHTML(creature.name)}" loading="lazy" decoding="async" />
+        ${renderCreaturePreviewImage(creature).replace("<img ", '<img loading="lazy" decoding="async" ')}
       </a>
       <div class="creature-card__body">
         <div class="small-meta">
@@ -1386,7 +1505,7 @@ function renderCreaturePage(root) {
     <section class="section">
       <div class="profile-layout">
         <article class="glass-panel profile-hero">
-          <img class="profile-image" src="${escapeHTML(resolveCreatureImage(creature))}" alt="${escapeHTML(creature.name)}" decoding="async" />
+          ${renderCreaturePreviewImage(creature).replace("<img ", '<img class="profile-image" decoding="async" ')}
           <h1 class="profile-title">${escapeHTML(creature.name)}</h1>
           <div class="small-meta" style="margin-top: 10px;">
             ${creature.aliases.map((alias) => `<span class="badge">${escapeHTML(alias)}</span>`).join("")}
@@ -1438,6 +1557,7 @@ function renderCreaturePage(root) {
             ${files
               .map((file) => {
                 const hidden = activeTab !== file.kind ? "display:none;" : "";
+                const documentShelf = file.kind === "logs" ? renderLogEntries(file.entries || [], creature.name) : "";
                 return `
                   <section class="archive-sheet" data-tab-panel="${escapeHTML(file.kind)}" style="${hidden}">
                     <div class="small-meta">
@@ -1445,6 +1565,7 @@ function renderCreaturePage(root) {
                       <span class="badge">Updated ${escapeHTML(formatDateTime(file.updatedAt))}</span>
                     </div>
                     ${joinLines(file.content)}
+                    ${documentShelf}
                   </section>
                 `;
               })
@@ -1823,6 +1944,7 @@ function creatureFormMarkup(creature = null) {
     ]
   };
   const files = Object.fromEntries(current.archiveFiles.map((file) => [file.kind, file.content || ""]));
+  const logEntries = normalizeLogEntries(getArchiveFile(current, "logs")?.entries || []);
   return `
     <div class="mini-grid">
       <label class="field"><span>Name</span><input name="name" value="${escapeHTML(current.name)}" required /></label>
@@ -1842,11 +1964,33 @@ function creatureFormMarkup(creature = null) {
       <label class="field" style="grid-column: 1 / -1;"><span>Creature Type Tags</span><div class="toggle-row">${getTypes().map((type) => `<label class="pill"><input type="checkbox" name="typeIds" value="${escapeHTML(type.id)}" ${current.typeIds?.includes(type.id) ? "checked" : ""} /> ${escapeHTML(type.name)}</label>`).join("")}</div></label>
       <label class="field" style="grid-column: 1 / -1;"><span>Short Summary</span><textarea name="summary">${escapeHTML(current.summary)}</textarea></label>
       <label class="field" style="grid-column: 1 / -1;"><span>Image URL / data URL</span><input name="imageUrl" value="${escapeHTML(current.imageUrl)}" /></label>
+      <label class="field"><span>Upload Creature Image</span><input name="imageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" /></label>
+      <div class="note-box">
+        If an external image URL fails or blocks hotlinking, upload the image here instead. JPG, PNG, WEBP, and GIF are supported.
+      </div>
+      <div style="grid-column: 1 / -1;">
+        ${renderCreatureImageFieldPreview(current)}
+      </div>
       <label class="field"><span>Recently Updated</span><select name="recentlyUpdated"><option value="yes" ${current.recentlyUpdated ? "selected" : ""}>Yes</option><option value="no" ${!current.recentlyUpdated ? "selected" : ""}>No</option></select></label>
       <label class="field"><span>Last Updated</span><input name="updatedAt" value="${escapeHTML(current.updatedAt || new Date().toISOString())}" /></label>
       <label class="field" style="grid-column: 1 / -1;"><span>History & Cultural Significance</span><textarea name="history">${escapeHTML(files.history || "")}</textarea></label>
       <label class="field" style="grid-column: 1 / -1;"><span>Recent Sightings & Hiker Accounts</span><textarea name="sightings">${escapeHTML(files.sightings || "")}</textarea></label>
-      <label class="field" style="grid-column: 1 / -1;"><span>Logs</span><textarea name="logs">${escapeHTML(files.logs || "")}</textarea></label>
+      <label class="field" style="grid-column: 1 / -1;"><span>Logs Introduction</span><textarea name="logs">${escapeHTML(files.logs || "")}</textarea></label>
+      <div class="field" style="grid-column: 1 / -1;">
+        <span>Reader Log Archive</span>
+        <input name="logPdfFiles" type="file" accept="application/pdf" hidden />
+        <div class="pdf-dropzone" data-pdf-dropzone tabindex="0" role="button" aria-label="Add PDF logs">
+          <div class="pdf-dropzone__plus">+</div>
+          <div class="pdf-dropzone__copy">Drag and drop PDF files here, or click to create a new log entry with a PDF</div>
+        </div>
+        <div class="studio-toolbar" style="margin-top: 10px;">
+          <div class="help-text">Each log entry can have its own heading, note, and attached PDF.</div>
+          <button class="button button--ghost button--small" type="button" data-add-log-entry>Add Log Heading</button>
+        </div>
+        <div class="pdf-upload-list" data-pdf-upload-list>
+          ${logEntries.map(renderLogEntryEditor).join("")}
+        </div>
+      </div>
     </div>
   `;
 }
@@ -1910,6 +2054,59 @@ async function fileToDataUrl(file) {
   });
 }
 
+function attachCreatureImageFallbacks(scope = document) {
+  scope.querySelectorAll("[data-creature-image]").forEach((img) => {
+    if (img.dataset.fallbackBound === "yes") return;
+    img.dataset.fallbackBound = "yes";
+    img.addEventListener("error", () => {
+      const fallback = img.dataset.fallbackSrc;
+      if (!fallback || img.dataset.fallbackApplied === "yes") return;
+      img.dataset.fallbackApplied = "yes";
+      img.src = fallback;
+    });
+  });
+}
+
+function openPdfReader(payload) {
+  closePdfReader();
+  const overlay = document.createElement("div");
+  overlay.className = "pdf-reader-overlay open";
+  overlay.innerHTML = `
+    <div class="pdf-reader-topbar">
+      <div class="pdf-reader-title">${escapeHTML(payload.creatureName || "Archive")} • ${escapeHTML(payload.name || "PDF Log")}</div>
+      <div class="pdf-reader-actions">
+        <a class="button button--ghost button--small" href="${escapeHTML(payload.url)}" target="_blank" rel="noopener noreferrer">Open in New Tab</a>
+        <button class="button button--primary button--small" type="button" data-close-pdf-reader>Close</button>
+      </div>
+    </div>
+    <div class="pdf-reader-stage">
+      <iframe class="pdf-reader-frame" src="${escapeHTML(payload.url)}#view=FitH" title="${escapeHTML(payload.name || "PDF Log")}"></iframe>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  document.body.classList.add("no-scroll");
+  overlay.querySelector("[data-close-pdf-reader]")?.addEventListener("click", closePdfReader);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) closePdfReader();
+  });
+}
+
+function closePdfReader() {
+  document.querySelector(".pdf-reader-overlay")?.remove();
+  document.body.classList.remove("no-scroll");
+}
+
+function attachPdfReaderActions(scope = document) {
+  scope.querySelectorAll("[data-open-pdf]").forEach((button) => {
+    if (button.dataset.pdfBound === "yes") return;
+    button.dataset.pdfBound = "yes";
+    button.addEventListener("click", () => {
+      const payload = JSON.parse(button.dataset.openPdf || "{}");
+      if (payload.url) openPdfReader(payload);
+    });
+  });
+}
+
 function showToast(message, tone = "success") {
   const root = document.getElementById("toast-root");
   if (!root) return;
@@ -1935,6 +2132,180 @@ function persistAndRerender(message = "Saved.") {
 function upsertCreature(existing = null) {
   const modal = openModal(existing ? "Edit Creature" : "Create Creature", creatureFormMarkup(existing));
   const form = modal.root.querySelector("form");
+  const imageUrlInput = form?.querySelector('input[name="imageUrl"]');
+  const imageFileInput = form?.querySelector('input[name="imageFile"]');
+  const logPdfInput = form?.querySelector('input[name="logPdfFiles"]');
+  const previewImage = form?.querySelector("[data-creature-image]");
+  const imageDropzone = form?.querySelector("[data-image-dropzone]");
+  const pdfDropzone = form?.querySelector("[data-pdf-dropzone]");
+  const pdfUploadList = form?.querySelector("[data-pdf-upload-list]");
+  const addLogEntryButton = form?.querySelector("[data-add-log-entry]");
+  const previewFallback = previewImage?.dataset.fallbackSrc || "";
+  let logEntries = normalizeLogEntries(getArchiveFile(existing || { archiveFiles: [] }, "logs")?.entries || []);
+  let pendingPdfEntryId = "";
+
+  function updatePreview(src) {
+    if (!previewImage) return;
+    previewImage.src = src || previewFallback;
+    previewImage.dataset.fallbackApplied = "no";
+  }
+
+  function createBlankLogEntry() {
+    return {
+      id: uid("log"),
+      heading: "Untitled Log",
+      description: "",
+      pdfName: "Archive PDF",
+      pdfUrl: "",
+      addedAt: new Date().toISOString()
+    };
+  }
+
+  function syncLogEntryInputs() {
+    if (!pdfUploadList) return;
+    pdfUploadList.querySelectorAll("[data-log-heading]").forEach((input) => {
+      input.addEventListener("input", () => {
+        const entry = logEntries.find((item) => item.id === input.dataset.logHeading);
+        if (entry) entry.heading = input.value.trim() || "Untitled Log";
+      });
+    });
+    pdfUploadList.querySelectorAll("[data-log-description]").forEach((input) => {
+      input.addEventListener("input", () => {
+        const entry = logEntries.find((item) => item.id === input.dataset.logDescription);
+        if (entry) entry.description = input.value;
+      });
+    });
+    pdfUploadList.querySelectorAll("[data-delete-log-entry]").forEach((button) => {
+      button.addEventListener("click", () => {
+        logEntries = logEntries.filter((entry) => entry.id !== button.dataset.deleteLogEntry);
+        renderLogDocumentList();
+      });
+    });
+    pdfUploadList.querySelectorAll("[data-attach-pdf]").forEach((button) => {
+      button.addEventListener("click", () => {
+        pendingPdfEntryId = button.dataset.attachPdf || "";
+        logPdfInput?.click();
+      });
+    });
+  }
+
+  function renderLogDocumentList() {
+    if (!pdfUploadList) return;
+    pdfUploadList.innerHTML = logEntries.length ? logEntries.map(renderLogEntryEditor).join("") : `<div class="help-text">No log entries yet. Add one to start the archive shelf.</div>`;
+    syncLogEntryInputs();
+  }
+
+  async function addPdfFiles(fileList) {
+    const files = Array.from(fileList || []);
+    for (const file of files) {
+      const validType = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      if (!validType) {
+        showToast(`Skipped ${file.name}: only PDF files are allowed.`, "warning");
+        continue;
+      }
+      const dataUrl = await fileToDataUrl(file);
+      const targetId = pendingPdfEntryId || uid("log");
+      let entry = logEntries.find((item) => item.id === targetId);
+      if (!entry) {
+        entry = createBlankLogEntry();
+        entry.id = targetId;
+        entry.heading = file.name.replace(/\.pdf$/i, "") || "Untitled Log";
+        logEntries.push(entry);
+      }
+      entry.pdfName = file.name;
+      entry.pdfUrl = dataUrl;
+      entry.addedAt = new Date().toISOString();
+      if (!entry.heading || entry.heading === "Untitled Log") {
+        entry.heading = file.name.replace(/\.pdf$/i, "") || "Untitled Log";
+      }
+      pendingPdfEntryId = "";
+    }
+    renderLogDocumentList();
+  }
+
+  imageUrlInput?.addEventListener("input", () => {
+    if (imageFileInput?.dataset.uploaded) return;
+    updatePreview(String(imageUrlInput.value || "").trim());
+  });
+
+  imageFileInput?.addEventListener("change", async () => {
+    const file = imageFileInput.files?.[0];
+    if (!file) {
+      delete imageFileInput.dataset.uploaded;
+      updatePreview(String(imageUrlInput?.value || "").trim());
+      return;
+    }
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      showToast("Creature uploads must be PNG, JPG, WEBP, or GIF.", "warning");
+      imageFileInput.value = "";
+      delete imageFileInput.dataset.uploaded;
+      return;
+    }
+    const dataUrl = await fileToDataUrl(file);
+    imageFileInput.dataset.uploaded = dataUrl;
+    updatePreview(dataUrl);
+  });
+
+  imageDropzone?.addEventListener("click", () => imageFileInput?.click());
+  imageDropzone?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      imageFileInput?.click();
+    }
+  });
+  imageDropzone?.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    imageDropzone.classList.add("is-dragging");
+  });
+  imageDropzone?.addEventListener("dragleave", () => {
+    imageDropzone.classList.remove("is-dragging");
+  });
+  imageDropzone?.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    imageDropzone.classList.remove("is-dragging");
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      showToast("Drop a PNG, JPG, WEBP, or GIF image.", "warning");
+      return;
+    }
+    const dataUrl = await fileToDataUrl(file);
+    imageFileInput.dataset.uploaded = dataUrl;
+    updatePreview(dataUrl);
+  });
+
+  pdfDropzone?.addEventListener("click", () => logPdfInput?.click());
+  pdfDropzone?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      logPdfInput?.click();
+    }
+  });
+  pdfDropzone?.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    pdfDropzone.classList.add("is-dragging");
+  });
+  pdfDropzone?.addEventListener("dragleave", () => {
+    pdfDropzone.classList.remove("is-dragging");
+  });
+  pdfDropzone?.addEventListener("drop", async (event) => {
+    event.preventDefault();
+    pdfDropzone.classList.remove("is-dragging");
+    pendingPdfEntryId = "";
+    await addPdfFiles(event.dataTransfer?.files || []);
+  });
+  logPdfInput?.addEventListener("change", async () => {
+    await addPdfFiles(logPdfInput.files || []);
+    logPdfInput.value = "";
+    pendingPdfEntryId = "";
+  });
+  addLogEntryButton?.addEventListener("click", () => {
+    logEntries.push(createBlankLogEntry());
+    renderLogDocumentList();
+  });
+
+  attachCreatureImageFallbacks(form);
+  renderLogDocumentList();
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const fd = new FormData(form);
@@ -1943,12 +2314,12 @@ function upsertCreature(existing = null) {
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-    const imageUrl = String(fd.get("imageUrl") || "");
+    const imageUrl = imageFileInput?.dataset.uploaded || String(fd.get("imageUrl") || "").trim();
     const currentId = existing?.id || uid("creature");
     const archiveFiles = [
       { kind: "history", title: "History & Cultural Significance", content: String(fd.get("history") || ""), updatedAt: String(fd.get("updatedAt") || new Date().toISOString()) },
       { kind: "sightings", title: "Recent Sightings & Hiker Accounts", content: String(fd.get("sightings") || ""), updatedAt: String(fd.get("updatedAt") || new Date().toISOString()) },
-      { kind: "logs", title: "Logs", content: String(fd.get("logs") || ""), updatedAt: String(fd.get("updatedAt") || new Date().toISOString()), recentlyUpdated: String(fd.get("recentlyUpdated")) === "yes" }
+      { kind: "logs", title: "Logs", content: String(fd.get("logs") || ""), updatedAt: String(fd.get("updatedAt") || new Date().toISOString()), recentlyUpdated: String(fd.get("recentlyUpdated")) === "yes", entries: logEntries }
     ];
     const creature = {
       id: currentId,
@@ -2171,6 +2542,8 @@ function renderPage() {
       renderHomePage(root);
   }
 
+  attachCreatureImageFallbacks(root);
+  attachPdfReaderActions(root);
   attachSharedActions(root);
 }
 
