@@ -2143,6 +2143,7 @@ function renderPage() {
   db = loadDB();
   renderHeader();
   renderFooter();
+  setupHeaderInteractivity();
   const root = document.getElementById("app");
   if (!root) return;
   root.innerHTML = "";
@@ -2320,7 +2321,6 @@ const appState = {
 
 function init() {
   buildMoonlitBackground();
-  setupHeaderInteractivity();
   setupPasswordDialog();
   renderPage();
   idle(() => spawnEyes(), 1800);
